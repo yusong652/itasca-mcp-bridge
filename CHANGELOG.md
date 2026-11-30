@@ -6,6 +6,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.18] - 2026-12-01
+
+### Fixed
+- A command that opens a FISH definition block and does not close it
+  (`fish define foo` on its own, or a block with no `end`) put the engine
+  at its interactive FISH prompt inside that `itasca.command()` call. The
+  call held the GIL waiting for the rest of the body, so every bridge
+  thread stopped, `/health` included, until a person completed the block
+  in the console; nothing sent later could finish it, because the call
+  that opened it never returned. The wrapper around `itasca.command` now
+  raises `ValueError` before the engine sees such a command. Every path
+  crosses the wrapper: `execute_code`, `execute_task`, a `program call`
+  run inline (the error names the file) and clients posting to the HTTP
+  API directly (itasca-mcp #250). Commands typed at the engine's own
+  console prompt do not pass through it.
+  - Block detection no longer takes other words for a definition: a bare
+    `def...` at the start of a line counts only as an abbreviation of
+    `define` as a whole word (`deformability`, `default` and `def-fac`
+    are keywords of other commands), and a line continuing the previous
+    one (`...`) never opens a block. Before, a continuation line starting
+    with `deformability` cut its command in two and swallowed every
+    command after it into one "unterminated block".
+  - Verified live, started from source, on a PFC3D 9 console in a
+    container and on four GUI builds (FLAC3D 7.0, PFC3D 9.8, PFC3D 6.0,
+    PFC2D 7.0): an open `fish define` / `fish operator` / bare `define`
+    raises at once and defines nothing, a whole block defines its
+    function, a continuation line starting with `deformability` or
+    `define` reaches the engine, and a batch, a called data file or a
+    task that ends inside a block runs the commands before it and then
+    fails with the error, the bridge answering afterwards.
+  - Unchanged: a multi-line string that reaches `itasca.command()`
+    unsplit (passed through a variable) is refused whole, so the commands
+    before the open block do not run.
+
+### Documentation
+- The Troubleshooting row for a FISH definition fed line by line, in both
+  READMEs, now describes the error instead of the hang.
+
 ## [0.6.17] - 2026-11-26
 
 ### Fixed
