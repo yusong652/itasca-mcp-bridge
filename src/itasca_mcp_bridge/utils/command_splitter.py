@@ -26,6 +26,12 @@ a total bridge wedge. Definition blocks execute instantly (the body runs
 at call time, not define time), so keeping them as one multi-line command
 is safe.
 
+A block a command string opens and does not close has no way to finish:
+the call that sent it never returns, so no later call can send the rest.
+``unterminated_fish_block`` finds one, and the wrapper around
+``itasca.command`` (see ``signals.interrupt``) raises on it before the
+engine sees the command.
+
 Python 3.6 compatible implementation.
 """
 
@@ -40,8 +46,10 @@ logger = logging.getLogger("itasca-mcp-bridge")
 
 # Start of a FISH definition block: `fish define` / `fish operator`
 # (abbreviations allowed, e.g. `fish def`) or the legacy bare `define`.
+# The bare form takes abbreviations of `define` only, as a whole word:
+# `deformability`, `default` and `def-fac` are keywords of other commands.
 _FISH_BLOCK_START = re.compile(
-    r"^(?:fish\s+(?:def\w*|oper\w*)|def\w*)\b", re.IGNORECASE
+    r"^(?:fish\s+(?:def\w*|oper\w*)|def(?:i(?:ne?)?)?)(?=\s|$)", re.IGNORECASE
 )
 # End of a FISH definition block: a standalone `end` (optionally followed
 # by a comment). Nested control blocks close with `endif`/`endloop`/
@@ -52,6 +60,31 @@ _FISH_BLOCK_END = re.compile(r"^end\s*(?:;.*)?$", re.IGNORECASE)
 def split_engine_commands(multiline_str, keep_comments=False):
     # type: (str, bool) -> List[str]
     """Split a multi-line ITASCA command string into individual commands.
+
+    See ``_scan`` for what is recognized.
+
+    Args:
+        multiline_str: Multi-line ITASCA command string
+
+    Returns:
+        List of individual ITASCA command strings
+    """
+    return _scan(multiline_str, keep_comments)[0]
+
+
+def unterminated_fish_block(command):
+    # type: (str) -> Optional[str]
+    """The opening line of a FISH definition block ``command`` leaves open.
+
+    None when every definition block in ``command`` reaches its ``end``,
+    which includes a command with no definition block at all.
+    """
+    return _scan(command, False)[1]
+
+
+def _scan(multiline_str, keep_comments):
+    # type: (str, bool) -> Tuple[List[str], Optional[str]]
+    """Split a command string; also report a definition block left open.
 
     Handles:
     - Newline-separated commands
@@ -65,14 +98,13 @@ def split_engine_commands(multiline_str, keep_comments=False):
       lines verbatim. Splitting a definition line-by-line would leave the
       console in interactive FISH mode with the C call blocked waiting
       for input (see module docstring). An unterminated block (no `end`)
-      is emitted as-is — it is equally broken unsplit, and the engine's
-      error message is clearer than anything we could synthesize.
-
-    Args:
-        multiline_str: Multi-line ITASCA command string
+      is emitted as-is, as the last command, and its opening line is
+      returned alongside.
+    - A line continuing the previous one never opens a block, whatever
+      it starts with.
 
     Returns:
-        List of individual ITASCA command strings
+        (commands, opening line of the unterminated block or None)
     """
     lines = multiline_str.split("\n")
     commands = []
@@ -101,7 +133,7 @@ def split_engine_commands(multiline_str, keep_comments=False):
                 commands.append(stripped)
             continue
 
-        if _FISH_BLOCK_START.match(stripped):
+        if not current and _FISH_BLOCK_START.match(stripped):
             in_block = True
             block_lines = [stripped]
             continue
@@ -125,16 +157,14 @@ def split_engine_commands(multiline_str, keep_comments=False):
         if joined.strip():
             commands.append(joined.strip())
 
-    # Flush an unterminated FISH block (missing `end`): pass it through
-    # unchanged so the engine reports the real error.
-    if in_block and block_lines:
-        logger.warning(
-            "FISH definition block without terminating 'end' in "
-            "multi-line command; passing through unsplit"
-        )
+    # An unterminated FISH block (missing `end`) stays one command, in
+    # its place after the commands before it: the itasca.command wrapper
+    # raises when the run reaches it.
+    if in_block:
         commands.append("\n".join(block_lines))
+        return commands, block_lines[0]
 
-    return commands
+    return commands, None
 
 
 def _get_string_value(node):

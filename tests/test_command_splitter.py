@@ -238,9 +238,9 @@ end
     assert out == src
 
 
-def test_unterminated_fish_block_passes_through_with_warning(caplog):
-    import logging
-
+def test_unterminated_fish_block_stays_one_command_after_the_others():
+    # The commands before it still run; the itasca.command wrapper raises
+    # when the run reaches the block (see test_fish_block_guard).
     src = '''
 import itasca
 
@@ -250,15 +250,29 @@ fish define broken
     broken = 1
 """)
 '''
-    with caplog.at_level(logging.WARNING, logger="itasca-mcp-bridge"):
-        out = preprocess_source(src)
+    out = preprocess_source(src)
 
     calls = _call_lines(out, "itasca.command")
     assert len(calls) == 2
     block = _call_arg(calls[1], "itasca.command")
     assert block.split("\n")[0] == "fish define broken"
-    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert any("without terminating 'end'" in m for m in warnings), warnings
+
+
+def test_continuation_line_starting_with_def_is_not_a_block_start():
+    # `deformability` opens the second line of an ordinary command. Taken
+    # for a bare `define`, it swallowed every command after it into one
+    # "unterminated block".
+    from itasca_mcp_bridge.utils.command_splitter import split_engine_commands
+
+    out = split_engine_commands(
+        "contact cmat default model linear method ...\n"
+        "    deformability emod 1e8 kratio 2.0\n"
+        "model cycle 10\n"
+    )
+    assert out == [
+        "contact cmat default model linear method deformability emod 1e8 kratio 2.0",
+        "model cycle 10",
+    ]
 
 
 def test_unrecognized_single_line_does_not_trigger_diagnostic(caplog, capsys):

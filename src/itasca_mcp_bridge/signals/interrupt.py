@@ -30,6 +30,7 @@ from .positions import (
     remove_cycle_callback,
 )
 from ..utils.command_log import live_capture_paused
+from ..utils.command_splitter import unterminated_fish_block
 from ..utils.program_call import expand_program_call
 from ..utils import modal_guard
 
@@ -752,6 +753,20 @@ def register_interrupt_callback(itasca_module, position=INTERRUPT_CALLBACK_POSIT
                 # hard-crashes the engine (see _re_register_callback).
                 if not _in_cycle_callback():
                     _re_register_callback(itasca_module, position)
+            # A FISH definition block opened and not closed puts the engine
+            # at its interactive FISH prompt, inside this very call: it
+            # holds the GIL waiting for the rest of the body, which only a
+            # person at the console can type. Every bridge thread stops
+            # with it, /health included. Checked after the interrupt point
+            # above: a pending interrupt is the answer the task is owed.
+            opening = unterminated_fish_block(cmd)
+            if opening is not None:
+                raise ValueError(
+                    "'{}' opens a FISH definition block that this command "
+                    "does not close. Pass the whole block, through its "
+                    "'end', in one itasca.command() string.".format(opening)
+                )
+
             # A `model save` must not carry the bridge's callback names into
             # the file (see _MODEL_SAVE_RE): strip them for its duration,
             # restore them in the `finally` below. Not from inside the
