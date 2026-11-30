@@ -203,6 +203,11 @@ ANNOUNCEMENTS = {
         "A task cut off when the program closed or crashed now shows as failed "
         "after a restart; it used to show as pending for good.",
     ),
+    "0.6.18": (
+        "A FISH function sent without its closing 'end' is now refused with an "
+        "error; it used to freeze the program until you finished the function "
+        "at the console.",
+    ),
 }
 
 
