@@ -57,7 +57,6 @@ def handle_execute_code(ctx, data):
         "message": message,
         "data": {
             "output": _truncate_output(result.get("output", "")),
-            "result": result.get("result"),
         },
     }
 

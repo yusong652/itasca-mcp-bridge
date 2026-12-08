@@ -70,9 +70,8 @@ def test_direct_interruptederror_is_interrupted(itasca_stub):
 
 
 def test_success_path_unaffected(itasca_stub):
-    result = _run("result = 41 + 1", "task-ok")
+    result = _run("x = 41 + 1", "task-ok")
     assert result["status"] == "success"
-    assert result["result"] == 42
 
 
 def test_script_entry_repairs_cycle_callbacks(itasca_stub, monkeypatch):

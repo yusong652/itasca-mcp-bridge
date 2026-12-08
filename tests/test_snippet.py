@@ -31,7 +31,7 @@ def _isolate_cwd(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _clean_main_namespace():
     # run_snippet uses __main__ as its exec globals. Leaks across tests
-    # would let one test see another's `result` or planted helper.
+    # would let one test see another's variables or planted helper.
     import __main__
 
     snapshot = dict(__main__.__dict__)
@@ -45,20 +45,17 @@ class TestSuccessPath:
     def test_simple_expression(self, itasca_stub):
         result = run_snippet("1 + 1", StringIO())
         assert result["status"] == "success"
-        assert result["result"] == 2
         assert result["output"] == ""
 
-    def test_result_assignment_via_exec(self, itasca_stub):
-        result = run_snippet("result = [1, 2, 3]", StringIO())
-        assert result["status"] == "success"
-        assert result["result"] == [1, 2, 3]
+    def test_result_is_an_ordinary_name(self, itasca_stub):
+        # A running task's script shares __main__ with snippets and may
+        # keep a variable called `result`: a snippet leaves it alone.
+        import __main__
 
-    def test_stale_result_does_not_leak(self, itasca_stub):
-        # A prior snippet's `result` must not contaminate the next one.
-        run_snippet("result = 'first'", StringIO())
+        __main__.result = [1, 2]
         out = run_snippet("x = 1", StringIO())
         assert out["status"] == "success"
-        assert out["result"] is None
+        assert __main__.result == [1, 2]
 
     def test_stdout_captured(self, itasca_stub):
         buf = StringIO()
@@ -104,7 +101,6 @@ class TestTerminationPaths:
         __main__.BridgeTimeout = BridgeTimeout
         result = run_snippet("raise BridgeTimeout()", StringIO())
         assert result["status"] == "terminated"
-        assert result["result"] is None
 
     def test_interrupted_error_returns_interrupted(self, itasca_stub):
         result = run_snippet("raise InterruptedError('user')", StringIO())
@@ -190,7 +186,7 @@ class TestEntryPointCallbackRepair:
 
         def fake_run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
             seen["ensure_callbacks"] = ensure_callbacks
-            return {"status": "success", "message": "", "output": "", "result": None}
+            return {"status": "success", "message": "", "output": ""}
 
         monkeypatch.setattr(snippet_mod, "run_snippet", fake_run_snippet)
         fut: Future = Future()

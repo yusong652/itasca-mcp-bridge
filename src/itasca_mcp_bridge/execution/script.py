@@ -67,10 +67,9 @@ class ScriptRunner:
             task_id: Task ID for interrupt checking
 
         Returns:
-            Result dictionary with status, message, result, and output:
+            Result dictionary with status, message, and output:
                 - status: "success", "error", or "interrupted"
                 - message: User-friendly message
-                - result: Script result (from 'result' variable)
                 - output: Captured stdout content (print statements)
         """
         # Mark task as running
@@ -127,7 +126,6 @@ class ScriptRunner:
             return {
                 "status": "error",
                 "message": message,
-                "result": None,
                 "output": output_buffer.getvalue(),
             }
 
@@ -147,11 +145,6 @@ class ScriptRunner:
             # Set __file__ to current script path (updates each execution)
             exec_globals["__file__"] = script_path
 
-            # Prevent stale result leakage across script runs.
-            # `result` is a reserved output channel for task return payloads,
-            # so each execution should start with a clean value.
-            exec_globals.pop("result", None)
-
             # Split multi-line itasca.command() calls into individual calls
             # to prevent GIL being held for the entire batch.
             script_content = preprocess_source(script_content)
@@ -163,36 +156,18 @@ class ScriptRunner:
             console = capture_engine_console(sys.stdout, cmdlog_dir)
             with console:
                 capture.append(console)
-                # Try to execute as expression first (single line, returns value)
-                try:
-                    # Use compile() with script_path for better traceback
-                    code_obj = compile(script_content, script_path, "eval")
-                    result = eval(code_obj, exec_globals, exec_globals)
-                except SyntaxError:
-                    # If eval fails, try exec (multi-line script)
-                    # Use compile() with script_path to show actual file path in traceback
-                    code_obj = compile(script_content, script_path, "exec")
-                    exec(code_obj, exec_globals, exec_globals)
-                    # Look for 'result' variable in global namespace
-                    result = exec_globals.get("result", None)
+                # Use compile() with script_path to show actual file path in traceback
+                code_obj = compile(script_content, script_path, "exec")
+                exec(code_obj, exec_globals, exec_globals)
 
             # Get captured output from shared buffer
             output_text = output_buffer.getvalue()
 
-            # Serialize result for response
-            serialized_result = self._serialize_result(result)
-
-            # Build message with result
             script_name = os.path.basename(script_path)
-            if serialized_result is not None:
-                message = "Script executed: {}\nResult: {}".format(script_name, serialized_result)
-            else:
-                message = "Script executed: {}".format(script_name)
 
             return {
                 "status": "success",
-                "message": message,
-                "result": serialized_result,
+                "message": "Script executed: {}".format(script_name),
                 "output": output_text,  # Include captured output
             }
 
@@ -204,7 +179,6 @@ class ScriptRunner:
             return {
                 "status": "interrupted",
                 "message": "Script interrupted by user: {}".format(str(e)),
-                "result": None,
                 "output": output_text,  # Include output up to interruption point
             }
 
@@ -222,8 +196,7 @@ class ScriptRunner:
                     return {
                         "status": "interrupted",
                         "message": "Script interrupted by user",
-                        "result": None,
-                        "output": output_text,
+                                "output": output_text,
                     }
 
             # Engine-agnostic fallback: the 6.0 engine wraps the callback's
@@ -241,8 +214,7 @@ class ScriptRunner:
                 return {
                     "status": "interrupted",
                     "message": "Script interrupted by user",
-                    "result": None,
-                    "output": output_text,
+                        "output": output_text,
                 }
 
             # Capture complete stack trace for server logging (debugging)
@@ -294,7 +266,6 @@ class ScriptRunner:
             return {
                 "status": "error",
                 "message": error_message,
-                "result": None,
                 "output": output_text,  # Include output up to error point
             }
 
@@ -319,7 +290,6 @@ class ScriptRunner:
 
         Note:
             - Scripts are executed in IPython main thread via queue
-            - Script must define 'result' variable for structured data
             - Print statements are captured and available in output
             - Script has access to 'itasca' module in global scope
         """
@@ -384,25 +354,3 @@ class ScriptRunner:
                 .build()
             )
             return build_response("error", error_message, data)
-
-    def _serialize_result(self, result: Any) -> Any:
-        """
-        Convert ITASCA SDK objects to JSON-serializable format.
-
-        Args:
-            result: Any Python object returned from script execution
-
-        Returns:
-            JSON-serializable representation of the result
-        """
-        if result is None:
-            return None
-        elif isinstance(result, (str, int, float, bool)):
-            return result
-        elif isinstance(result, (list, tuple)):
-            return [self._serialize_result(item) for item in result]
-        elif isinstance(result, dict):
-            return {k: self._serialize_result(v) for k, v in result.items()}
-        else:
-            # For complex ITASCA SDK objects, return string representation
-            return str(result)

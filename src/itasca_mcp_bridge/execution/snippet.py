@@ -65,9 +65,7 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
     user-code errors or bridge-initiated termination.
 
     Args:
-        code: Python source. Tried as an expression first; falls back to
-            ``exec`` on SyntaxError, in which case a top-level ``result``
-            variable is picked up as the return value.
+        code: Python source, run with ``exec``.
         output_buffer: Stream-like buffer (StringIO or FileBuffer).
         request_id: Identifier for the timeout handler. When provided,
             this thread is registered so the handler can target
@@ -83,8 +81,8 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
 
     Returns:
         Dict with ``status`` (``"success"`` / ``"error"`` /
-        ``"terminated"`` / ``"interrupted"``), ``message``, ``output``,
-        and ``result``.
+        ``"terminated"`` / ``"interrupted"``), ``message`` and
+        ``output``.
     """
     if ensure_callbacks:
         ensure_cycle_callbacks()
@@ -140,7 +138,6 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
             "status": "error",
             "message": message,
             "output": output_buffer.getvalue(),
-            "result": None,
             "_error_code": "engine_abandoned",
         }
 
@@ -150,8 +147,6 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
         import __main__
 
         exec_globals = __main__.__dict__
-        # Don't let a prior snippet's `result` leak into this one.
-        exec_globals.pop("result", None)
 
         # Split multi-line itasca.command() calls into one call per
         # command, same as the task path: keeps the callback-registry
@@ -164,19 +159,13 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
         console = capture_engine_console(sys.stdout, cmdlog_dir)
         with console:
             capture.append(console)
-            try:
-                code_obj = compile(code, SNIPPET_LABEL, "eval")
-                result = eval(code_obj, exec_globals, exec_globals)
-            except SyntaxError:
-                code_obj = compile(code, SNIPPET_LABEL, "exec")
-                exec(code_obj, exec_globals, exec_globals)
-                result = exec_globals.get("result", None)
+            code_obj = compile(code, SNIPPET_LABEL, "exec")
+            exec(code_obj, exec_globals, exec_globals)
 
         return {
             "status": "success",
             "message": "Code executed successfully",
             "output": output_buffer.getvalue(),
-            "result": _serialize(result),
         }
 
     except BridgeTimeout:
@@ -188,7 +177,6 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
             "status": "terminated",
             "message": "Execution aborted by bridge timeout",
             "output": output_buffer.getvalue(),
-            "result": None,
         }
 
     except InterruptedError as e:
@@ -197,7 +185,6 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
             "status": "interrupted",
             "message": "Execution interrupted: {}".format(str(e)),
             "output": output_buffer.getvalue(),
-            "result": None,
         }
 
     except BaseException as e:
@@ -210,8 +197,7 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
                     "status": "interrupted",
                     "message": "Execution interrupted by user",
                     "output": output_buffer.getvalue(),
-                    "result": None,
-                }
+                        }
 
         output_text = output_buffer.getvalue()
         logger.error("Snippet execution failed:\n%s", traceback.format_exc())
@@ -245,19 +231,7 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
             "status": "error",
             "message": error_message,
             "output": output_text,
-            "result": None,
         }
     finally:
         _restore()
 
-
-def _serialize(result):
-    # type: (Any) -> Any
-    """Convert ITASCA SDK objects into JSON-serialisable values."""
-    if result is None or isinstance(result, (str, int, float, bool)):
-        return result
-    if isinstance(result, (list, tuple)):
-        return [_serialize(item) for item in result]
-    if isinstance(result, dict):
-        return {k: _serialize(v) for k, v in result.items()}
-    return str(result)
