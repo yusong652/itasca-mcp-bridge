@@ -46,7 +46,6 @@ class TaskDataBuilder:
         data = (TaskDataBuilder(task_id, "script", script_name, entry_script, description)
             .with_timing(start_time, end_time, elapsed_time)
             .with_output(output_text)
-            .with_result(result)
             .build())
     """
 
@@ -111,12 +110,6 @@ class TaskDataBuilder:
         """Add pagination metadata field (total_lines, line_range)."""
         if pagination is not None:
             self._data["pagination"] = pagination
-        return self
-
-    def with_result(self, result):
-        # type: (Any) -> TaskDataBuilder
-        """Add result field (script's result variable)."""
-        self._data["result"] = result
         return self
 
     def with_error(self, error):

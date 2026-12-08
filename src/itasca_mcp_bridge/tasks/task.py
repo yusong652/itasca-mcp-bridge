@@ -263,27 +263,9 @@ class ScriptTask:
 
     def _build_completed_response(self, elapsed_time, output_text, pagination):
         # type: (float, str, Dict[str, Any]) -> Dict[str, Any]
-        # Extract result from future (active tasks only)
-        result_data = None
-        if self.future:
-            try:
-                result = self.future.result(timeout=0)
-                if isinstance(result, dict):
-                    result_data = result.get("result")
-                else:
-                    result_data = result
-            except Exception:
-                pass
-
-        serialized_result = self._serialize_result(result_data)
-
         if output_text:
             message = "Script execution completed: {}\nElapsed time: {:.2f}s\n\n=== Script Output ===\n{}".format(
                 self.script_name, elapsed_time, output_text
-            )
-        elif serialized_result is not None:
-            message = "Script completed: {}\nElapsed time: {:.2f}s\nResult: {}".format(
-                self.description, elapsed_time, serialized_result
             )
         else:
             message = "Script completed: {}\nElapsed time: {:.2f}s".format(
@@ -294,7 +276,6 @@ class ScriptTask:
             .with_timing(self.start_time, self.end_time, elapsed_time)
             .with_output(output_text)
             .with_pagination(pagination)
-            .with_result(serialized_result)
             .build())
 
         return build_response("completed", message, data)
@@ -358,18 +339,3 @@ class ScriptTask:
         if self.status == "failed" and self.error:
             info["error"] = self.error
         return info
-
-    @staticmethod
-    def _serialize_result(result):
-        # type: (Any) -> Any
-        """Convert ITASCA SDK objects to JSON-serializable format."""
-        if result is None:
-            return None
-        elif isinstance(result, (str, int, float, bool)):
-            return result
-        elif isinstance(result, (list, tuple)):
-            return [ScriptTask._serialize_result(item) for item in result]
-        elif isinstance(result, dict):
-            return {k: ScriptTask._serialize_result(v) for k, v in result.items()}
-        else:
-            return str(result)

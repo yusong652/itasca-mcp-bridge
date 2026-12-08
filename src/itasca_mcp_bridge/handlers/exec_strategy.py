@@ -151,7 +151,6 @@ def _timeout_response(timeout_ms, termination):
             "status": "terminated",
             "message": message,
             "output": output,
-            "result": None,
             "_error_code": "terminated",
             "_error_details": details,
         }
@@ -178,7 +177,6 @@ def _timeout_response(timeout_ms, termination):
         "status": "timeout",
         "message": message,
         "output": output,
-        "result": None,
         "_error_code": "timeout",
         "_error_details": details,
     }
