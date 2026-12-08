@@ -196,7 +196,7 @@ class ScriptRunner:
                     return {
                         "status": "interrupted",
                         "message": "Script interrupted by user",
-                                "output": output_text,
+                        "output": output_text,
                     }
 
             # Engine-agnostic fallback: the 6.0 engine wraps the callback's
@@ -214,7 +214,7 @@ class ScriptRunner:
                 return {
                     "status": "interrupted",
                     "message": "Script interrupted by user",
-                        "output": output_text,
+                    "output": output_text,
                 }
 
             # Capture complete stack trace for server logging (debugging)
