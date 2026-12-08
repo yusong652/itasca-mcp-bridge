@@ -197,7 +197,7 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
                     "status": "interrupted",
                     "message": "Execution interrupted by user",
                     "output": output_buffer.getvalue(),
-                        }
+                }
 
         output_text = output_buffer.getvalue()
         logger.error("Snippet execution failed:\n%s", traceback.format_exc())
@@ -234,4 +234,3 @@ def run_snippet(code, output_buffer, request_id=None, ensure_callbacks=True):
         }
     finally:
         _restore()
-
