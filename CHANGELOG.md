@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.19] - 2026-12-08
+
+### Fixed
+- A task script that kept a top-level variable called `result` lost it on
+  the next `execute_code` call made while the task was running, and failed
+  with `NameError`: one read-only query was enough. Snippets and task
+  scripts share the `__main__` namespace, and both runners deleted
+  `result` from it before running, so that a value left by an earlier run
+  was not reported again. Nothing is deleted from `__main__` any more.
+
+### Removed
+- The `result` field of `/execute_code` and task status responses, which
+  the deletion above served. Code was tried as a single expression first
+  and its value returned as `result`; otherwise a variable named `result`
+  was picked up. Code and scripts are now always executed, and what they
+  print is what comes back. A bare expression such as `1 + 1` returns an
+  empty output (the call still reports `status: success`), and clients
+  that read `data.result` no longer find the key.
+  - Verified on a PFC3D 9 console in a container: a task collecting
+    values in a top-level `result` list ran to completion with
+    `execute_code` queries made during the run; before, it failed on the
+    first one.
+
 ## [0.6.18] - 2026-12-01
 
 ### Fixed

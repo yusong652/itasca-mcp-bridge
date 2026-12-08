@@ -208,6 +208,10 @@ ANNOUNCEMENTS = {
         "error; it used to freeze the program until you finished the function "
         "at the console.",
     ),
+    "0.6.19": (
+        "A running task whose script uses a variable named 'result' no longer "
+        "fails when your agent queries the model during the run.",
+    ),
 }
 
 
