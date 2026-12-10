@@ -64,7 +64,7 @@ JSON 响应回显同一个 `request_id`。服务端→客户端门铃通过一�
 
 | `POST /<command>` | 用途 | 关键请求体字段 |
 |---|---|---|
-| `execute_task` | 提交文件脚本作为受跟踪的异步任务 | `task_id`、`script_path`、`description` |
+| `execute_task` | 提交文件脚本作为受跟踪的异步任务；响应里带有 bridge 分配的 `task_id` | `script_path`、`description` |
 | `check_task_status` | 轮询任务状态与分页日志 | `task_id`、`skip_newest`、`limit`、`filter_text` |
 | `list_tasks` | 列出已知任务 | `offset`、`limit` |
 | `interrupt_task` | 请求优雅中断运行中的任务 | `task_id` |

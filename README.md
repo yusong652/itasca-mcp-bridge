@@ -76,7 +76,7 @@ body is a JSON object carrying a `request_id`; the JSON response echoes the
 
 | `POST /<command>` | Purpose | Key body fields |
 |---|---|---|
-| `execute_task` | Submit a file-backed script as a tracked async task | `task_id`, `script_path`, `description` |
+| `execute_task` | Submit a file-backed script as a tracked async task; the response carries the `task_id` the bridge assigned | `script_path`, `description` |
 | `check_task_status` | Poll a task's status and paginated log | `task_id`, `skip_newest`, `limit`, `filter_text` |
 | `list_tasks` | List known tasks | `offset`, `limit` |
 | `interrupt_task` | Request a graceful interrupt of a running task | `task_id` |
