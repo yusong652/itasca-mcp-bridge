@@ -57,9 +57,8 @@ class TaskManager:
 
     # ── Task lifecycle ──────────────────────────────────────────
 
-    def create_script_task(self, future, script_name, entry_script, output_buffer=None, description=None, task_id=None,
-                           submit_time=None):
-        # type: (Any, str, str, Any, Optional[str], Optional[str], Optional[float]) -> str
+    def create_script_task(self, future, script_name, entry_script, output_buffer=None, description=None, task_id=None):
+        # type: (Any, str, str, Any, Optional[str], Optional[str]) -> str
         """Register a new long-running Python script task.
 
         Returns:
@@ -70,14 +69,12 @@ class TaskManager:
         task = ScriptTask(
             task_id, future, script_name, entry_script,
             output_buffer, description, on_status_change=self._on_task_status_change,
-            submit_time=submit_time,
         )
         self.tasks[task_id] = task
-        # The main thread can pick the script up, and even finish it, before
-        # this registration; the runner then found no task to stamp. Such a
-        # script started within the instant since it was submitted.
-        if future.running() or (future.done() and not future.cancelled()):
-            task.mark_running(task.submit_time)
+        # The main thread can pick the script up before this registration;
+        # the runner then found no task to mark.
+        if future.running():
+            task.mark_running()
         self._save_tasks()
         return task_id
 
@@ -112,7 +109,7 @@ class TaskManager:
             self._refresh_runtime_status(task)
 
         # Newest submission first: a queued task has no start_time yet.
-        sorted_tasks = sorted(self.tasks.values(), key=lambda t: t.submit_time or 0.0, reverse=True)
+        sorted_tasks = sorted(self.tasks.values(), key=lambda t: t.submit_time, reverse=True)
 
         total_count = len(sorted_tasks)
         end_idx = offset + limit if limit else total_count

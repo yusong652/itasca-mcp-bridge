@@ -110,24 +110,21 @@ def test_queued_task_has_no_start_time_and_counts_from_when_it_runs():
     assert done["elapsed_time"] < 5.0
 
 
-@pytest.mark.parametrize("finished", [False, True])
-def test_script_that_started_before_registration_gets_a_start_time(finished):
+def test_script_that_started_before_registration_gets_a_start_time():
     # The main thread can pick the script up before the request thread has
-    # registered the task, so ScriptRunner._execute found nothing to stamp.
+    # registered the task, so ScriptRunner._execute found nothing to mark.
     manager = TaskManager()
     future = Future()
     future.set_running_or_notify_cancel()
-    if finished:
-        future.set_result({"status": "success"})
     buffer = FileBuffer(path_utils.task_log_path("abc123"))
 
-    manager.create_script_task(future, "s.py", "/x/s.py", buffer, "probe", "abc123", submit_time=100.0)
+    manager.create_script_task(future, "s.py", "/x/s.py", buffer, "probe", "abc123")
 
     task = manager.tasks["abc123"]
-    assert task.status == ("completed" if finished else "running")
-    assert task.start_time == 100.0
+    assert task.status == "running"
+    assert task.start_time is not None
     with open(path_utils.tasks_file()) as f:
-        assert json.load(f)[0]["start_time"] == 100.0
+        assert json.load(f)[0]["start_time"] == task.start_time
 
 
 def test_record_without_submit_time_lists_by_its_start_time():

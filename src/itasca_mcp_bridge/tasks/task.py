@@ -45,16 +45,15 @@ class ScriptTask:
     """
 
     def __init__(self, task_id, future, script_name, entry_script,
-                 output_buffer=None, description=None, on_status_change=None,
-                 submit_time=None):
-        # type: (str, Any, str, str, Any, Optional[str], Any, Optional[float]) -> None
+                 output_buffer=None, description=None, on_status_change=None):
+        # type: (str, Any, str, str, Any, Optional[str], Any) -> None
         self.task_id = task_id
         self.future = future
         self.description = description or ""
         self.script_name = script_name
         self.entry_script = entry_script  # type: str
         self.output_buffer = output_buffer
-        self.submit_time = time.time() if submit_time is None else submit_time  # type: float
+        self.submit_time = time.time()
         self.start_time = None  # type: Optional[float]
         self.end_time = None  # type: Optional[float]
         self._status = "pending"  # type: str
@@ -84,7 +83,7 @@ class ScriptTask:
         task.script_name = task_data.get("script_name", "")
         task.entry_script = task_data.get("entry_script") or task_data.get("script_path") or ""
         task._status = task_data["status"]
-        task.start_time = task_data.get("start_time")
+        task.start_time = task_data["start_time"]
         # Records written before submit_time existed kept the submission
         # time in start_time.
         task.submit_time = task_data.get("submit_time", task.start_time)
@@ -109,17 +108,15 @@ class ScriptTask:
         # type: (str) -> None
         self._status = value
 
-    def mark_running(self, when=None):
-        # type: (Optional[float]) -> bool
-        """Record that the script began to run.
+    def mark_running(self):
+        # type: () -> bool
+        """Move a pending task to running and stamp when its script started.
 
-        Stamps start_time once (`when`, or now) and moves a pending task
-        to running. Returns True when the status changed.
+        Returns False, changing nothing, for a task that already left pending.
         """
-        if self.start_time is None:
-            self.start_time = time.time() if when is None else when
         if self._status != "pending":
             return False
+        self.start_time = time.time()
         self._status = "running"
         return True
 
@@ -262,7 +259,7 @@ class ScriptTask:
     def _build_pending_response(self, elapsed_time, output_text, pagination):
         # type: (float, str, Dict[str, Any]) -> Dict[str, Any]
         data = (self._create_data_builder()
-            .with_timing(self.start_time, elapsed_time=elapsed_time, submit_time=self.submit_time)
+            .with_timing(self.submit_time, self.start_time, elapsed_time=elapsed_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -276,7 +273,7 @@ class ScriptTask:
     def _build_running_response(self, elapsed_time, output_text, pagination):
         # type: (float, str, Dict[str, Any]) -> Dict[str, Any]
         data = (self._create_data_builder()
-            .with_timing(self.start_time, elapsed_time=elapsed_time, submit_time=self.submit_time)
+            .with_timing(self.submit_time, self.start_time, elapsed_time=elapsed_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -299,7 +296,7 @@ class ScriptTask:
             )
 
         data = (self._create_data_builder()
-            .with_timing(self.start_time, self.end_time, elapsed_time, submit_time=self.submit_time)
+            .with_timing(self.submit_time, self.start_time, self.end_time, elapsed_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -318,7 +315,7 @@ class ScriptTask:
             )
 
         data = (self._create_data_builder()
-            .with_timing(self.start_time, self.end_time, elapsed_time, submit_time=self.submit_time)
+            .with_timing(self.submit_time, self.start_time, self.end_time, elapsed_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -339,7 +336,7 @@ class ScriptTask:
             )
 
         data = (self._create_data_builder()
-            .with_timing(self.start_time, self.end_time, elapsed_time, submit_time=self.submit_time)
+            .with_timing(self.submit_time, self.start_time, self.end_time, elapsed_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .with_error(error_msg)

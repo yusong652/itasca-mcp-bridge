@@ -318,19 +318,18 @@ class ScriptRunner:
             output_buffer = FileBuffer(log_path)
 
             # Submit to main thread queue
-            submit_time = time.time()
             future = self.main_executor.submit(self._execute, script_path, script_content, output_buffer, task_id)
 
             # Register task with manager (which also covers a script that
             # started before it was registered)
+            submit_time = time.time()
             self.task_manager.create_script_task(
-                future, script_name, script_path, output_buffer, description, task_id,
-                submit_time=submit_time,
+                future, script_name, script_path, output_buffer, description, task_id
             )
 
             data = (
                 TaskDataBuilder(task_id, "script", script_name, script_path, description)
-                .with_timing(None, submit_time=submit_time)
+                .with_timing(submit_time, None)
                 .build()
             )
             return build_response("pending", "Script submitted: {}".format(script_name), data)
