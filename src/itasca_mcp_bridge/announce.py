@@ -212,6 +212,12 @@ ANNOUNCEMENTS = {
         "A running task whose script uses a variable named 'result' no longer "
         "fails when your agent queries the model during the run.",
     ),
+    "0.6.20": (
+        "A task that waited behind another one now reports only its own run "
+        "time; the wait used to be counted in, so finish estimates ran long.",
+        "Calling the bridge over HTTP yourself? execute_task no longer needs a "
+        "task_id: the bridge assigns one, and refuses one already in use.",
+    ),
 }
 
 

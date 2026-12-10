@@ -6,6 +6,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.20] - 2026-12-10
+
+### Added
+- The bridge assigns the task ID. `/execute_task` used to require a
+  `task_id` from the client, so a client calling the bridge over HTTP had
+  to invent one before it could start a task. A request without one now
+  gets six hex characters, checked against the tasks the bridge tracks,
+  and the response carries the ID in `data.task_id` as before. A client
+  may still send its own: every released itasca-mcp does.
+- `submit_time` in task status and task list responses and in
+  `tasks.json`: when the task was queued.
+
+### Changed
+- A `task_id` that is already in use is refused with an error naming it.
+  Registering it again used to replace the earlier task's record and
+  truncate its log, silently. A client that sends a fresh ID each time is
+  unaffected.
+
+### Fixed
+- A task queued behind another one reported its wait as run time:
+  `start_time` was stamped when the task was submitted, so a 3 s script
+  queued behind a 12 s one came back with `elapsed_time` 15 s, and an
+  agent estimating the finish from the elapsed time and the progress
+  overestimated it. `start_time` is now stamped when the script begins to
+  run and is `null` while the task is pending; `elapsed_time` counts from
+  it and is 0 until then. The task list orders by `submit_time`. Records
+  written by earlier versions kept the submission time in `start_time`
+  and are read with `submit_time` equal to it.
+  - A bridge older than this one cannot list a `tasks.json` that holds a
+    task which never started (`start_time: null`); this matters only
+    after a downgrade.
+  - Verified on a PFC3D 9 console in a container: a 3 s task submitted
+    right after a 12 s one listed as pending with no `start_time` and
+    `elapsed_time` 0, and completed with `elapsed_time` 3.02. Over HTTP,
+    a request without `task_id` got an ID under which
+    `check_task_status` found the task; a client's ID was kept; the same
+    ID sent again was refused with the first task's record and output
+    intact. itasca-mcp 0.11.10, which sends its own ID, submitted and
+    read a task as before.
+
 ## [0.6.19] - 2026-12-08
 
 ### Fixed
