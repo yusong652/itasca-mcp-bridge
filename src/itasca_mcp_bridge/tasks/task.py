@@ -31,6 +31,11 @@ class ScriptTask:
     Tracks lifecycle from submission through completion, with output
     captured via FileBuffer for progress monitoring.
 
+    Timing: submit_time is when the task was queued; start_time is when
+    its script began to run, and stays None while the task waits its turn
+    behind another one. elapsed_time counts from start_time, so it is the
+    time the script has run and leaves the wait in the queue out.
+
     Status values:
     - "pending": Task queued, waiting for main thread
     - "running": Task currently executing in main thread
@@ -40,15 +45,17 @@ class ScriptTask:
     """
 
     def __init__(self, task_id, future, script_name, entry_script,
-                 output_buffer=None, description=None, on_status_change=None):
-        # type: (str, Any, str, str, Any, Optional[str], Any) -> None
+                 output_buffer=None, description=None, on_status_change=None,
+                 submit_time=None):
+        # type: (str, Any, str, str, Any, Optional[str], Any, Optional[float]) -> None
         self.task_id = task_id
         self.future = future
         self.description = description or ""
         self.script_name = script_name
         self.entry_script = entry_script  # type: str
         self.output_buffer = output_buffer
-        self.start_time = time.time()
+        self.submit_time = time.time() if submit_time is None else submit_time  # type: float
+        self.start_time = None  # type: Optional[float]
         self.end_time = None  # type: Optional[float]
         self._status = "pending"  # type: str
         self.on_status_change = on_status_change
@@ -77,7 +84,10 @@ class ScriptTask:
         task.script_name = task_data.get("script_name", "")
         task.entry_script = task_data.get("entry_script") or task_data.get("script_path") or ""
         task._status = task_data["status"]
-        task.start_time = task_data["start_time"]
+        task.start_time = task_data.get("start_time")
+        # Records written before submit_time existed kept the submission
+        # time in start_time.
+        task.submit_time = task_data.get("submit_time", task.start_time)
         task.end_time = task_data.get("end_time")
         task.log_path = task_data.get("log_path")
         task.error = task_data.get("error")
@@ -98,6 +108,20 @@ class ScriptTask:
     def status(self, value):
         # type: (str) -> None
         self._status = value
+
+    def mark_running(self, when=None):
+        # type: (Optional[float]) -> bool
+        """Record that the script began to run.
+
+        Stamps start_time once (`when`, or now) and moves a pending task
+        to running. Returns True when the status changed.
+        """
+        if self.start_time is None:
+            self.start_time = time.time() if when is None else when
+        if self._status != "pending":
+            return False
+        self._status = "running"
+        return True
 
     def _on_complete(self, f):
         # type: (Any) -> None
@@ -138,7 +162,9 @@ class ScriptTask:
 
     def get_elapsed_time(self):
         # type: () -> float
-        """Calculate elapsed time since task start."""
+        """Time the script has run: zero until it starts, fixed once it ends."""
+        if self.start_time is None:
+            return 0.0
         if self.end_time is not None:
             return self.end_time - self.start_time
         if self.future is None:
@@ -236,13 +262,13 @@ class ScriptTask:
     def _build_pending_response(self, elapsed_time, output_text, pagination):
         # type: (float, str, Dict[str, Any]) -> Dict[str, Any]
         data = (self._create_data_builder()
-            .with_timing(self.start_time, elapsed_time=elapsed_time)
+            .with_timing(self.start_time, elapsed_time=elapsed_time, submit_time=self.submit_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
 
         message = "Script queued (waiting for main thread): {}\nWaiting time: {:.2f}s".format(
-            self.description, elapsed_time
+            self.description, time.time() - self.submit_time
         )
 
         return build_response("pending", message, data)
@@ -250,7 +276,7 @@ class ScriptTask:
     def _build_running_response(self, elapsed_time, output_text, pagination):
         # type: (float, str, Dict[str, Any]) -> Dict[str, Any]
         data = (self._create_data_builder()
-            .with_timing(self.start_time, elapsed_time=elapsed_time)
+            .with_timing(self.start_time, elapsed_time=elapsed_time, submit_time=self.submit_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -273,7 +299,7 @@ class ScriptTask:
             )
 
         data = (self._create_data_builder()
-            .with_timing(self.start_time, self.end_time, elapsed_time)
+            .with_timing(self.start_time, self.end_time, elapsed_time, submit_time=self.submit_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -292,7 +318,7 @@ class ScriptTask:
             )
 
         data = (self._create_data_builder()
-            .with_timing(self.start_time, self.end_time, elapsed_time)
+            .with_timing(self.start_time, self.end_time, elapsed_time, submit_time=self.submit_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .build())
@@ -313,7 +339,7 @@ class ScriptTask:
             )
 
         data = (self._create_data_builder()
-            .with_timing(self.start_time, self.end_time, elapsed_time)
+            .with_timing(self.start_time, self.end_time, elapsed_time, submit_time=self.submit_time)
             .with_output(output_text)
             .with_pagination(pagination)
             .with_error(error_msg)
@@ -330,6 +356,7 @@ class ScriptTask:
             "description": self.description,
             "status": self.status,
             "elapsed_time": self.get_elapsed_time(),
+            "submit_time": self.submit_time,
             "start_time": self.start_time,
             "name": self.script_name,
             "entry_script": self.entry_script,

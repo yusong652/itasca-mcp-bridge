@@ -82,3 +82,66 @@ def test_finished_task_keeps_its_status_and_output():
 
     assert restored["status"] == "completed"
     assert restored["data"]["output"] == "done"
+
+
+# ── Timing: the wait in the queue is not run time ─────────────────
+
+
+def test_queued_task_has_no_start_time_and_counts_from_when_it_runs():
+    manager = TaskManager()
+    future, _ = _submit(manager, "abc123")
+    task = manager.tasks["abc123"]
+    task.submit_time -= 30.0  # queued behind another task for 30 s
+
+    queued = manager.get_task_status("abc123")
+    assert queued["status"] == "pending"
+    assert queued["data"]["start_time"] is None
+    assert queued["data"]["elapsed_time"] == 0.0
+    assert queued["data"]["submit_time"] == task.submit_time
+
+    # What ScriptRunner._execute does when the script starts.
+    future.set_running_or_notify_cancel()
+    task.mark_running()
+    future.set_result({"status": "success"})
+
+    done = manager.get_task_status("abc123")["data"]
+    assert done["start_time"] - done["submit_time"] >= 30.0
+    assert done["elapsed_time"] == done["end_time"] - done["start_time"]
+    assert done["elapsed_time"] < 5.0
+
+
+@pytest.mark.parametrize("finished", [False, True])
+def test_script_that_started_before_registration_gets_a_start_time(finished):
+    # The main thread can pick the script up before the request thread has
+    # registered the task, so ScriptRunner._execute found nothing to stamp.
+    manager = TaskManager()
+    future = Future()
+    future.set_running_or_notify_cancel()
+    if finished:
+        future.set_result({"status": "success"})
+    buffer = FileBuffer(path_utils.task_log_path("abc123"))
+
+    manager.create_script_task(future, "s.py", "/x/s.py", buffer, "probe", "abc123", submit_time=100.0)
+
+    task = manager.tasks["abc123"]
+    assert task.status == ("completed" if finished else "running")
+    assert task.start_time == 100.0
+    with open(path_utils.tasks_file()) as f:
+        assert json.load(f)[0]["start_time"] == 100.0
+
+
+def test_record_without_submit_time_lists_by_its_start_time():
+    # tasks.json written before submit_time existed: start_time was the
+    # submission time.
+    os.makedirs(path_utils.data_dir())
+    old = {"task_id": "old001", "description": "old", "status": "completed", "start_time": 1.0, "end_time": 3.0}
+    with open(path_utils.tasks_file(), "w") as f:
+        json.dump([old], f)
+    manager = TaskManager()
+    _submit(manager, "new001")  # queued: no start_time yet
+
+    listed = manager.list_all_tasks()["data"]
+
+    assert [t["task_id"] for t in listed] == ["new001", "old001"]
+    assert listed[1]["submit_time"] == 1.0
+    assert listed[1]["elapsed_time"] == 2.0

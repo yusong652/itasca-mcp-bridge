@@ -81,16 +81,20 @@ class TaskDataBuilder:
         start_time,  # type: Optional[float]
         end_time=None,  # type: Optional[float]
         elapsed_time=None,  # type: Optional[float]
+        submit_time=None,  # type: Optional[float]
     ):
         # type: (...) -> TaskDataBuilder
         """
         Add timing information.
 
         Args:
-            start_time: Task start timestamp
+            start_time: When the script began to run (None while queued)
             end_time: Task end timestamp (for completed tasks)
-            elapsed_time: Elapsed time in seconds
+            elapsed_time: Seconds the script has run, queue wait excluded
+            submit_time: When the task was queued
         """
+        if submit_time is not None:
+            self._data["submit_time"] = submit_time
         self._data["start_time"] = start_time
         if end_time is not None:
             self._data["end_time"] = end_time

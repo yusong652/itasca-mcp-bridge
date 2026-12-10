@@ -57,8 +57,9 @@ class TaskManager:
 
     # ── Task lifecycle ──────────────────────────────────────────
 
-    def create_script_task(self, future, script_name, entry_script, output_buffer=None, description=None, task_id=None):
-        # type: (Any, str, str, Any, Optional[str], Optional[str]) -> str
+    def create_script_task(self, future, script_name, entry_script, output_buffer=None, description=None, task_id=None,
+                           submit_time=None):
+        # type: (Any, str, str, Any, Optional[str], Optional[str], Optional[float]) -> str
         """Register a new long-running Python script task.
 
         Returns:
@@ -69,8 +70,14 @@ class TaskManager:
         task = ScriptTask(
             task_id, future, script_name, entry_script,
             output_buffer, description, on_status_change=self._on_task_status_change,
+            submit_time=submit_time,
         )
         self.tasks[task_id] = task
+        # The main thread can pick the script up, and even finish it, before
+        # this registration; the runner then found no task to stamp. Such a
+        # script started within the instant since it was submitted.
+        if future.running() or (future.done() and not future.cancelled()):
+            task.mark_running(task.submit_time)
         self._save_tasks()
         return task_id
 
@@ -104,7 +111,8 @@ class TaskManager:
         for task in self.tasks.values():
             self._refresh_runtime_status(task)
 
-        sorted_tasks = sorted(self.tasks.values(), key=lambda t: t.start_time, reverse=True)
+        # Newest submission first: a queued task has no start_time yet.
+        sorted_tasks = sorted(self.tasks.values(), key=lambda t: t.submit_time or 0.0, reverse=True)
 
         total_count = len(sorted_tasks)
         end_idx = offset + limit if limit else total_count
@@ -144,8 +152,7 @@ class TaskManager:
             return
         try:
             if future.running():
-                task.status = "running"
-                if task.on_status_change:
+                if task.mark_running() and task.on_status_change:
                     task.on_status_change(task)
         except Exception:
             # Best-effort status refresh; ignore transient future state errors.
@@ -235,6 +242,7 @@ class TaskManager:
             "task_type": "script",
             "description": task.description,
             "status": task.status,
+            "submit_time": task.submit_time,
             "start_time": task.start_time,
             "end_time": task.end_time,
             "script_name": task.script_name,

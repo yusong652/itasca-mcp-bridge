@@ -72,10 +72,11 @@ class ScriptRunner:
                 - message: User-friendly message
                 - output: Captured stdout content (print statements)
         """
-        # Mark task as running
+        # The script starts here: stamp the start time and move the task
+        # out of "pending".
         task = self.task_manager.tasks.get(task_id)
         if task:
-            task.status = "running"
+            task.mark_running()
 
         # Scripts always arrive via the idle main-thread queue, never from
         # inside a cycle callback, so it is safe to repair the engine's
@@ -317,28 +318,19 @@ class ScriptRunner:
             output_buffer = FileBuffer(log_path)
 
             # Submit to main thread queue
+            submit_time = time.time()
             future = self.main_executor.submit(self._execute, script_path, script_content, output_buffer, task_id)
 
-            # Register task with manager
-            submit_time = time.time()
+            # Register task with manager (which also covers a script that
+            # started before it was registered)
             self.task_manager.create_script_task(
-                future, script_name, script_path, output_buffer, description, task_id
+                future, script_name, script_path, output_buffer, description, task_id,
+                submit_time=submit_time,
             )
-
-            # If execution already started before task registration, sync status.
-            task = self.task_manager.tasks.get(task_id)
-            if task and task.status == "pending":
-                try:
-                    if future.running():
-                        task.status = "running"
-                        if task.on_status_change:
-                            task.on_status_change(task)
-                except Exception:
-                    pass
 
             data = (
                 TaskDataBuilder(task_id, "script", script_name, script_path, description)
-                .with_timing(submit_time)
+                .with_timing(None, submit_time=submit_time)
                 .build()
             )
             return build_response("pending", "Script submitted: {}".format(script_name), data)
