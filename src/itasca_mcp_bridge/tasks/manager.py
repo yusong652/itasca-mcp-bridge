@@ -57,15 +57,21 @@ class TaskManager:
 
     # ── Task lifecycle ──────────────────────────────────────────
 
-    def create_script_task(self, future, script_name, entry_script, output_buffer=None, description=None, task_id=None):
-        # type: (Any, str, str, Any, Optional[str], Optional[str]) -> str
-        """Register a new long-running Python script task.
+    def new_task_id(self):
+        # type: () -> str
+        """Mint a task ID (6-char hex) that no tracked task has."""
+        while True:
+            task_id = uuid.uuid4().hex[:6]
+            if task_id not in self.tasks:
+                return task_id
+
+    def create_script_task(self, future, script_name, entry_script, output_buffer, description, task_id):
+        # type: (Any, str, str, Any, Optional[str], str) -> str
+        """Register a new long-running Python script task under task_id.
 
         Returns:
-            str: Unique task ID for tracking
+            str: The task ID
         """
-        if task_id is None:
-            task_id = uuid.uuid4().hex[:8]
         task = ScriptTask(
             task_id, future, script_name, entry_script,
             output_buffer, description, on_status_change=self._on_task_status_change,
