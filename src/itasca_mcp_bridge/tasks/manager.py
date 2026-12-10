@@ -71,6 +71,10 @@ class TaskManager:
             output_buffer, description, on_status_change=self._on_task_status_change,
         )
         self.tasks[task_id] = task
+        # The main thread can pick the script up before this registration;
+        # the runner then found no task to mark.
+        if future.running():
+            task.mark_running()
         self._save_tasks()
         return task_id
 
@@ -104,7 +108,8 @@ class TaskManager:
         for task in self.tasks.values():
             self._refresh_runtime_status(task)
 
-        sorted_tasks = sorted(self.tasks.values(), key=lambda t: t.start_time, reverse=True)
+        # Newest submission first: a queued task has no start_time yet.
+        sorted_tasks = sorted(self.tasks.values(), key=lambda t: t.submit_time, reverse=True)
 
         total_count = len(sorted_tasks)
         end_idx = offset + limit if limit else total_count
@@ -144,8 +149,7 @@ class TaskManager:
             return
         try:
             if future.running():
-                task.status = "running"
-                if task.on_status_change:
+                if task.mark_running() and task.on_status_change:
                     task.on_status_change(task)
         except Exception:
             # Best-effort status refresh; ignore transient future state errors.
@@ -235,6 +239,7 @@ class TaskManager:
             "task_type": "script",
             "description": task.description,
             "status": task.status,
+            "submit_time": task.submit_time,
             "start_time": task.start_time,
             "end_time": task.end_time,
             "script_name": task.script_name,
